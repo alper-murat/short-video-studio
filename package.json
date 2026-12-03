@@ -1,0 +1,19 @@
+{
+  "name": "short-video-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lokal Web Stüdyosu tabanlı TikTok & Instagram Reels Hibrit AI Kısa Video Üretim Sistemi",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace @studio/web run dev",
+    "build": "npm --workspaces --if-present run build",
+    "typecheck": "npm --workspaces --if-present run typecheck",
+    "start": "npm --workspace @studio/web run start"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
