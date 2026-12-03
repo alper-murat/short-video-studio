@@ -93,9 +93,9 @@ export default function DashboardPage() {
         >
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-xl font-bold text-white">Yeni Kısa Video Hikayesi Başlat</h1>
+              <h1 className="text-xl font-bold text-white">Ana Hikayeni Yaz, Sahneleri Stüdyo Önersin</h1>
               <p className="mt-0.5 text-sm text-slate-400">
-                Konuyu yazın → Durak 1 senaryo, kanca ve karakter incilini üretsin.
+                Ana hikayenizi (veya kısa bir fikri) girin → sistem otomatik sahnelere bölsün; beğenmediğiniz sahneleri tek tek değiştirin, silin veya yenisini ekleyin.
               </p>
             </div>
             <span className="rounded-full bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300 ring-1 ring-amber-500/30">
@@ -105,15 +105,15 @@ export default function DashboardPage() {
 
           <div>
             <label htmlFor="topic" className="mb-1.5 block text-xs font-medium text-slate-300">
-              Video Konusu / Hikaye Fikri (Türkçe)
+              Ana Hikaye Metni veya Fikir (Türkçe)
             </label>
             <textarea
               id="topic"
-              rows={3}
+              rows={5}
               required
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
-              placeholder="Örn: 1920'lerde İstanbul'da tek bir mektup yüzünden kaybolan saat ustasının gerçek hikayesi..."
+              placeholder="Ana hikayenizi buraya yazın veya yapıştırın... Sistem hikayenizi otomatik 3–5 saniyelik sahnelere bölüp her sahne için görsel/kamera önerisi sunacak; beğenmediklerinizi Durak 1'de istediğiniz gibi değiştirebileceksiniz."
               className="w-full rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
             />
           </div>

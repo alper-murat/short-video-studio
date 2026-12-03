@@ -50,6 +50,7 @@ export type CharacterSpec = z.infer<typeof CharacterSpecSchema>;
 
 export const StoryboardSceneSchema = z.object({
   orderIndex: z.number().int().nonnegative(),
+  sceneSummaryTr: z.string().optional().default(""),
   narrationText: z.string().min(2),
   emphasisWords: z.array(z.string()).default([]),
   targetDurationSec: z.number().min(2).max(10).default(4),

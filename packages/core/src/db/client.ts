@@ -54,10 +54,19 @@ export function getDb(): DatabaseSync {
 
   const db = new DatabaseSync(dbPath);
   db.exec(INITIAL_SCHEMA_SQL);
+  runMigrations(db);
   seedDefaultPresets(db);
 
   dbInstance = db;
   return db;
+}
+
+function runMigrations(db: DatabaseSync): void {
+  const cols = db.prepare("PRAGMA table_info(scenes)").all() as Array<{ name: string }>;
+  const colNames = new Set(cols.map((c) => c.name));
+  if (!colNames.has("scene_summary_tr")) {
+    db.exec("ALTER TABLE scenes ADD COLUMN scene_summary_tr TEXT NOT NULL DEFAULT ''");
+  }
 }
 
 function seedDefaultPresets(db: DatabaseSync): void {

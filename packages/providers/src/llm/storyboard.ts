@@ -1,6 +1,9 @@
 import {
+  StoryboardSceneSchema,
   StoryboardSpecSchema,
+  type CharacterSpec,
   type LlmProviderId,
+  type StoryboardScene,
   type StoryboardSpec,
   type VideoModelId,
 } from "@studio/core";
@@ -27,10 +30,10 @@ function buildSystemPrompt(input: GenerateStoryboardInput): string {
 
   return `Sen TikTok ve Instagram Reels için viral Türkçe hikayeleştirme videoları yöneten ödüllü bir kreatif yönetmen ve senaryo mimarısın.
 
-GÖREVİN: Verilen konu hakkında izleyiciyi ilk 0.3–3 saniyede ekrana kilitleyen, görsel sürekliliği kusursuz ve tamamen JSON formatında bir Storyboard üretmek.
+GÖREVİN: Kullanıcının verdiği ANA HİKAYEYİ (kısa fikir veya tam hikaye metni olabilir) TikTok/Reels ritmine uygun 3–5 saniyelik görsel sahnelere bölmek, her sahne için Türkçe sahne önerisi ("sceneSummaryTr"), vurucu Türkçe anlatıcı metni ve İngilizce görsel/video/SFX promptları üretmek.
 
 KRİTİK KURALLAR:
-1. DİL: Anlatıcı metni ("narrationText"), "hookText", "title" ve "socialCopy" doğal, akıcı, sinematik TÜRKÇE olmalıdır. Asla "Merhaba arkadaşlar", "Bugün size..." gibi girişler yapma; doğrudan gerilimin veya şaşırtıcı gerçeğin ortasından başla!
+1. ANA HİKAYEYE SADAKAT & DİL: Kullanıcı tam bir ana hikaye verdiyse olay örgüsünü ve ana mesajı koruyarak görsel sahnelere böl; kısa bir fikir verdiyse sürükleyici şekilde hikayeleştir. "sceneSummaryTr", "narrationText", "hookText", "title" ve "socialCopy" doğal, akıcı, sinematik TÜRKÇE olmalıdır. Asla "Merhaba arkadaşlar", "Bugün size..." gibi girişler yapma; doğrudan gerilimin veya şaşırtıcı gerçeğin ortasından başla!
 2. GÖRSEL PROMPTLAR: "imagePrompt", "videoMotionPrompt", "ambientSfxPrompt" ve "styleBible" alanları yapay zeka görsel/video modellerinin en yüksek kalitede anlaması için İNGİLİZCE olmalıdır.
 3. KARAKTER TUTARLILIĞI: Hikayedeki ana karakter(ler) için "characters" dizisinde yüz, yaş, saç, kıyafet ve sabit tanımlayıcı token'lar ("consistencyTokens") yaz ve her sahnedeki "imagePrompt" içinde bu karakter tarifini tutarlı kullan.
 4. TEMPO & RETANSİYON:
@@ -65,6 +68,7 @@ JSON ŞEMASI:
   "scenes": [
     {
       "orderIndex": 0,
+      "sceneSummaryTr": "string (Kullanıcının sahneyi hemen gözünde canlandırması için 1-2 cümlelik Türkçe sahne ve kamera önerisi)",
       "narrationText": "string (Türkçe, kısa ve vurucu)",
       "emphasisWords": ["string"],
       "targetDurationSec": 4,
@@ -176,10 +180,103 @@ async function callClaude(systemPrompt: string, userPrompt: string): Promise<str
 
 function buildDemoStoryboard(input: GenerateStoryboardInput): StoryboardSpec {
   const cleanTopic = input.topic.trim();
+  // Kullanıcı birden fazla cümlelik ana hikaye girdiyse kendi cümlelerini sahnelere böl
+  const rawSentences = cleanTopic
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 6);
+
+  const shotTemplates = [
+    {
+      summaryTr: "Açılış kancası: Yağmurlu gece atmosferinde karaktere dramatik yakın plan ve gözlere doğru yavaş kamera yaklaşması.",
+      shotType: "extreme close-up",
+      cameraMovement: "dramatic slow push-in toward eyes",
+      model: "kling_3" as VideoModelId,
+      transition: "cut" as const,
+      visualHint: "extreme close-up portrait of protagonist in moody atmospheric lighting, intense gaze",
+      motionHint: "Slow intense push-in toward subject's eyes, realistic blinking, atmospheric particles drifting",
+      sfxHint: "deep moody atmospheric tension, soft night wind, ambient sound effects only, strictly no speech, no dialogue, no music",
+    },
+    {
+      summaryTr: "Detay sahnesi: Hikayenin kırılma noktasını simgeleyen obje/mekana makro kamera kayması ve sıcak ışık vurgusu.",
+      shotType: "macro insert shot",
+      cameraMovement: "slow overhead glide",
+      model: "veo_3_1" as VideoModelId,
+      transition: "crossfade" as const,
+      visualHint: "cinematic macro insert shot of key symbolic artifact and environment details with volumetric light",
+      motionHint: "Smooth macro camera glide over textured details, warm light subtly flickering, floating dust motes",
+      sfxHint: "subtle textured foley ambience, quiet suspenseful room tone, ambient sound effects only, strictly no speech, no dialogue, no music",
+    },
+    {
+      summaryTr: "Gelişme sahnesi: Omuz üstü çekimle karakterin ortamı incelemesi ve gerilimin tırmanması.",
+      shotType: "over-the-shoulder",
+      cameraMovement: "slow orbital pan right",
+      model: "kling_3" as VideoModelId,
+      transition: "cut" as const,
+      visualHint: "over-the-shoulder cinematic framing of protagonist discovering crucial clues in shadowed room",
+      motionHint: "Smooth orbital pan around shoulder as protagonist reacts subtly, realistic natural movement",
+      sfxHint: "soft footsteps, subtle ambient rustle, ambient sound effects only, strictly no speech, no dialogue, no music",
+    },
+    {
+      summaryTr: "Doruk sahnesi: Geniş sinematik açıyla sisli/ışıklı mekanda ileri takip çekimi.",
+      shotType: "wide shot",
+      cameraMovement: "cinematic forward tracking shot",
+      model: "veo_3_1" as VideoModelId,
+      transition: "zoom_in" as const,
+      visualHint: "epic atmospheric wide shot showing protagonist silhouette moving toward dramatic glowing horizon",
+      motionHint: "Forward cinematic tracking shot with swirling fog and rich depth parallax",
+      sfxHint: "echoing footsteps, cinematic low wind swell, ambient sound effects only, strictly no speech, no dialogue, no music",
+    },
+    {
+      summaryTr: "Kapanış & Döngü: Kameraya dönen etkileyici orta yakın plan ve izleyicide merak bırakan yavaş geri çekilme.",
+      shotType: "medium close-up",
+      cameraMovement: "slow pull-back reveal",
+      model: "seedance_2_5" as VideoModelId,
+      transition: "crossfade" as const,
+      visualHint: "dramatic medium close-up under twilight rim lighting, bokeh city lights, enigmatic expression",
+      motionHint: "Slow cinematic pull-back reveal as subject turns toward lens, soft wind moving coat and hair",
+      sfxHint: "gentle night breeze fading into silence, ambient sound effects only, strictly no speech, no dialogue, no music",
+    },
+  ];
+
+  const narrations =
+    rawSentences.length >= 3
+      ? rawSentences.slice(0, 10)
+      : [
+          "Kimsenin fark etmediği o tek ayrıntı, bütün hikayeyi sonsuza dek değiştirdi.",
+          `Her şey ${cleanTopic} ile ilgili beklenmedik bir keşifle başladı.`,
+          "İlk bakışta sıradan görünüyordu; ama yakından baktığında zaman durmuş gibiydi.",
+          "Herkes kolay cevaba inandı. Gerçeği arayanlar ise bambaşka bir kapı açtı.",
+          "Peki sen olsaydın bu gerçeği saklar mıydın, yoksa dünyaya anlatır mıydın?",
+        ];
+
+  const scenes = narrations.map((text, idx) => {
+    const tpl = shotTemplates[idx % shotTemplates.length];
+    const words = text.split(/\s+/).filter((w) => w.length > 4);
+    const emphasis = words.slice(0, 2);
+    return {
+      orderIndex: idx,
+      sceneSummaryTr: `${tpl.summaryTr} (Anlatı odağı: "${text.slice(0, 65)}${text.length > 65 ? "..." : ""}")`,
+      narrationText: text,
+      emphasisWords: emphasis,
+      targetDurationSec: Math.min(6, Math.max(3, Math.round(text.split(/\s+/).length / 2.6))),
+      shotType: tpl.shotType,
+      cameraMovement: tpl.cameraMovement,
+      imagePrompt: `Vertical 9:16 cinematic frame, ${tpl.visualHint}, story context: ${text.slice(0, 110)}, ${input.artDirection}`,
+      videoMotionPrompt: tpl.motionHint,
+      ambientSfxPrompt: tpl.sfxHint,
+      characterNames: idx === 1 ? [] : ["Ana Karakter"],
+      recommendedVideoModel: tpl.model,
+      recommendedSourceType: "ai_video" as const,
+      transitionIn: tpl.transition,
+      stockSearchQuery: "cinematic moody dark street",
+    };
+  });
+
   return StoryboardSpecSchema.parse({
-    title: `${cleanTopic.slice(0, 48)} — Sinematik Hikaye`,
-    hookText: "Kimsenin fark etmediği o tek ayrıntı, bütün hikayeyi sonsuza dek değiştirdi.",
-    loopBridgeNote: "Son cümledeki 've her şey o gece yeniden başladı' ifadesi açılış kancasına bağlanır.",
+    title: `${cleanTopic.split(/[.!?\n]/)[0].slice(0, 52)} — Hikaye`,
+    hookText: narrations[0],
+    loopBridgeNote: "Son sahnedeki vurucu kapanış açılış kancasına bağlanacak şekilde kurgulandı.",
     styleBible: {
       artDirection: input.artDirection,
       colorPalette: "Deep midnight teal shadows, warm amber tungsten highlights, muted slate stone",
@@ -188,102 +285,152 @@ function buildDemoStoryboard(input: GenerateStoryboardInput): StoryboardSpec {
     },
     characters: [
       {
-        name: "Kerem",
-        role: "Ana Karakter / Gözlemci",
-        visualDescription: "32-year-old Turkish man with sharp dark eyes, short tousled dark hair, subtle stubble, intense thoughtful expression",
-        wardrobe: "Weathered dark charcoal wool trench coat over a black turtleneck sweater",
-        consistencyTokens: "32yo Turkish man, short dark hair, charcoal wool coat, black turtleneck, expressive dark eyes",
+        name: "Ana Karakter",
+        role: "Hikaye Kahramanı",
+        visualDescription: "32-year-old Turkish protagonist with expressive dark eyes, natural cinematic lighting, subtle intensity",
+        wardrobe: "Weathered dark charcoal wool coat over a black turtleneck sweater",
+        consistencyTokens: "32yo Turkish protagonist, dark expressive eyes, charcoal wool coat, black turtleneck",
       },
     ],
-    scenes: [
-      {
-        orderIndex: 0,
-        narrationText: "Kimsenin fark etmediği o tek ayrıntı, bütün hikayeyi sonsuza dek değiştirdi.",
-        emphasisWords: ["tek ayrıntı", "sonsuza dek"],
-        targetDurationSec: 4.5,
-        shotType: "extreme close-up",
-        cameraMovement: "dramatic slow push-in toward eyes",
-        imagePrompt: `Vertical 9:16 cinematic frame, extreme close-up of Kerem (32yo Turkish man, short dark hair, charcoal wool coat) standing in rain-slicked Istanbul alley at night, neon amber reflection in his eyes, dramatic rain droplets, ${input.artDirection}`,
-        videoMotionPrompt: "Slow intense push-in toward the man's eyes, subtle rain falling in slow motion, flickering warm street lamp reflections on wet coat, realistic blinking",
-        ambientSfxPrompt: "heavy night rain on cobblestones, distant low thunder rumble, ambient sound effects only, strictly no speech, no dialogue, no music",
-        characterNames: ["Kerem"],
-        recommendedVideoModel: "kling_3",
-        recommendedSourceType: "ai_video",
-        transitionIn: "cut",
-        stockSearchQuery: "rainy night city street moody",
-      },
-      {
-        orderIndex: 1,
-        narrationText: `Her şey ${cleanTopic} hakkında bulunan eski bir kayıtla başladı.`,
-        emphasisWords: ["eski bir kayıtla"],
-        targetDurationSec: 4.5,
-        shotType: "macro insert shot",
-        cameraMovement: "slow overhead tilt down",
-        imagePrompt: `Vertical 9:16 macro shot of weathered leather journal and vintage brass key resting on a dark oak desk illuminated by a single warm desk lamp, floating dust motes, ${input.artDirection}`,
-        videoMotionPrompt: "Camera glides smoothly across the weathered desk, warm lamp light gently flickers, tiny dust particles drift slowly through the amber light beam",
-        ambientSfxPrompt: "old paper rustling softly, subtle wooden desk creak, quiet ticking clock, ambient sound effects only, strictly no speech, no dialogue, no music",
-        characterNames: [],
-        recommendedVideoModel: "veo_3_1",
-        recommendedSourceType: "ai_video",
-        transitionIn: "crossfade",
-        stockSearchQuery: "vintage journal candle dark desk",
-      },
-      {
-        orderIndex: 2,
-        narrationText: "İlk bakışta sıradan görünüyordu; ama yakından baktığında zaman durmuş gibiydi.",
-        emphasisWords: ["zaman durmuş"],
-        targetDurationSec: 4.5,
-        shotType: "over-the-shoulder",
-        cameraMovement: "slow orbital pan right",
-        imagePrompt: `Vertical 9:16 over-the-shoulder shot of Kerem (charcoal wool coat, black turtleneck) inspecting glowing archival photographs pinned to a dark studio wall, dramatic shadows, ${input.artDirection}`,
-        videoMotionPrompt: "Smooth cinematic orbital pan around the man's shoulder as he leans closer to examine the archival photographs, subtle breathing and coat movement",
-        ambientSfxPrompt: "low atmospheric room hum, soft footsteps on hardwood floor, ambient sound effects only, strictly no speech, no dialogue, no music",
-        characterNames: ["Kerem"],
-        recommendedVideoModel: "kling_3",
-        recommendedSourceType: "ai_video",
-        transitionIn: "cut",
-        stockSearchQuery: "detective wall moody lighting",
-      },
-      {
-        orderIndex: 3,
-        narrationText: "Herkes kolay cevaba inandı. Gerçeği arayanlar ise bambaşka bir kapı açtı.",
-        emphasisWords: ["Gerçeği arayanlar", "bambaşka bir kapı"],
-        targetDurationSec: 4.5,
-        shotType: "wide shot",
-        cameraMovement: "cinematic forward tracking shot",
-        imagePrompt: `Vertical 9:16 atmospheric wide shot of Kerem silhouette walking through a grand foggy historic stone archway glowing with warm golden light at the end of a dark corridor, ${input.artDirection}`,
-        videoMotionPrompt: "Forward tracking shot following the man walking steadily into the misty illuminated stone corridor, swirling volumetric fog around his footsteps",
-        ambientSfxPrompt: "echoing footsteps in stone hallway, soft wind draft through archway, ambient sound effects only, strictly no speech, no dialogue, no music",
-        characterNames: ["Kerem"],
-        recommendedVideoModel: "veo_3_1",
-        recommendedSourceType: "ai_video",
-        transitionIn: "zoom_in",
-        stockSearchQuery: "foggy historic corridor light",
-      },
-      {
-        orderIndex: 4,
-        narrationText: "Peki sen olsaydın bu gerçeği saklar mıydın, yoksa dünyaya anlatır mıydın?",
-        emphasisWords: ["saklar mıydın", "anlatır mıydın"],
-        targetDurationSec: 4.5,
-        shotType: "medium close-up",
-        cameraMovement: "slow pull-back reveal",
-        imagePrompt: `Vertical 9:16 dramatic medium close-up of Kerem turning directly toward camera under dramatic twilight skyline lights, sharp rim lighting, enigmatic expression, ${input.artDirection}`,
-        videoMotionPrompt: "Slow cinematic pull-back as the man turns his gaze directly to the lens, city lights softly twinkling in bokeh background, wind gently moving hair and coat collar",
-        ambientSfxPrompt: "gentle night breeze, subtle cinematic sub-bass swell fading out, ambient sound effects only, strictly no speech, no dialogue, no music",
-        characterNames: ["Kerem"],
-        recommendedVideoModel: "seedance_2_5",
-        recommendedSourceType: "ai_video",
-        transitionIn: "crossfade",
-        stockSearchQuery: "night city skyline portrait",
-      },
-    ],
+    scenes,
     socialCopy: {
-      tiktokCaption: `${cleanTopic} — Sonuna kadar izleyenlerin fark ettiği detay neydi? Yorumlarda buluşalım 👇`,
-      instagramCaption: `${cleanTopic}\n\nSiz olsaydınız ne yapardınız? Kaydedip arkadaşınıza göndermeyi unutmayın.`,
+      tiktokCaption: `${cleanTopic.slice(0, 120)} — Sence hikayenin kırılma noktası neresiydi? 👇`,
+      instagramCaption: `${cleanTopic.slice(0, 180)}\n\nKaydedip bir arkadaşına göndermeyi unutma.`,
       hashtags: ["#hikaye", "#sinematik", "#shorts", "#reels", "#tiktoktürkiye"],
       coverHeadline: "O TEK AYRINTI",
     },
   });
+}
+
+export interface RegenerateSingleSceneInput {
+  mainStory: string;
+  orderIndex: number;
+  currentScene: {
+    sceneSummaryTr: string;
+    narrationText: string;
+    imagePrompt: string;
+    videoMotionPrompt: string;
+  };
+  prevSceneNarration?: string;
+  nextSceneNarration?: string;
+  styleBible: StoryboardSpec["styleBible"] | null;
+  characters: CharacterSpec[];
+  defaultVideoModel: VideoModelId;
+  llmProvider: LlmProviderId;
+  userInstruction?: string;
+}
+
+export async function regenerateSingleSceneProposal(
+  input: RegenerateSingleSceneInput
+): Promise<{ scene: StoryboardScene; demoMode: boolean; costUsd: number }> {
+  const instruction =
+    input.userInstruction?.trim() ||
+    "Mevcut sahne önerisini beğenmedim; hikayenin bu noktası için bambaşka, daha sinematik ve dikkat çekici alternatif bir sahne öner.";
+
+  const systemPrompt = `Sen kısa video (9:16 TikTok/Reels) kreatif yönetmenisin.
+Kullanıcı ana hikayenin ${input.orderIndex + 1}. sahnesini değiştirmek istiyor.
+SADECE bu tek sahne için geçerli JSON döndür (markdown bloğu ekleme).
+"sceneSummaryTr" ve "narrationText" TÜRKÇE; "imagePrompt", "videoMotionPrompt", "ambientSfxPrompt" İNGİLİZCE olmalıdır.
+"ambientSfxPrompt" mutlaka "ambient sound effects only, strictly no speech, no dialogue, no music" içermelidir.
+
+JSON ŞEMASI:
+{
+  "orderIndex": ${input.orderIndex},
+  "sceneSummaryTr": "string (Türkçe net sahne önerisi)",
+  "narrationText": "string (Türkçe anlatıcı cümlesi)",
+  "emphasisWords": ["string"],
+  "targetDurationSec": 4,
+  "shotType": "string",
+  "cameraMovement": "string",
+  "imagePrompt": "string (English, vertical 9:16, no text)",
+  "videoMotionPrompt": "string (English)",
+  "ambientSfxPrompt": "string (English)",
+  "characterNames": ["string"],
+  "recommendedVideoModel": "kling_3 | veo_3_1 | seedance_2_5",
+  "recommendedSourceType": "ai_video",
+  "transitionIn": "cut | crossfade | zoom_in | whip_pan",
+  "stockSearchQuery": "string (English)"
+}`;
+
+  const userPrompt = `ANA HİKAYE: ${input.mainStory}
+STİL İNCİLİ: ${JSON.stringify(input.styleBible ?? {})}
+KARAKTERLER: ${JSON.stringify(input.characters)}
+ÖNCEKİ SAHNE: ${input.prevSceneNarration ?? "(İlk sahne)"}
+SONRAKİ SAHNE: ${input.nextSceneNarration ?? "(Son sahne)"}
+MEVCUT SAHNE: ${JSON.stringify(input.currentScene)}
+KULLANICI DEĞİŞİKLİK İSTEĞİ: ${instruction}`;
+
+  const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const hasClaude = Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+
+  if (input.llmProvider === "claude" && hasClaude) {
+    const raw = await callClaude(systemPrompt, userPrompt);
+    return {
+      scene: StoryboardSceneSchema.parse(extractJsonObject(raw)),
+      demoMode: false,
+      costUsd: 0.008,
+    };
+  }
+  if (hasGemini) {
+    const raw = await callGemini(systemPrompt, userPrompt);
+    return {
+      scene: StoryboardSceneSchema.parse(extractJsonObject(raw)),
+      demoMode: false,
+      costUsd: 0.005,
+    };
+  }
+  if (hasClaude) {
+    const raw = await callClaude(systemPrompt, userPrompt);
+    return {
+      scene: StoryboardSceneSchema.parse(extractJsonObject(raw)),
+      demoMode: false,
+      costUsd: 0.008,
+    };
+  }
+
+  // Demo Modu alternatif sahne üretimi
+  const altAngles = [
+    {
+      shotType: "low-angle dramatic shot",
+      cameraMovement: "slow crane upward reveal",
+      label: "Alt açıdan dramatik yükselen kamera",
+    },
+    {
+      shotType: "tight cinematic profile",
+      cameraMovement: "handheld subtle tracking",
+      label: "Yakın profil çekim ve dinamik takip",
+    },
+    {
+      shotType: "atmospheric silhouette wide",
+      cameraMovement: "slow dolly zoom-in",
+      label: "Siluet geniş açı ve gerilimli dolly zoom",
+    },
+  ];
+  const pick = altAngles[Math.floor(Math.random() * altAngles.length)];
+  const customNote = input.userInstruction?.trim();
+  const artDir = input.styleBible?.artDirection || "cinematic dark realism, vertical 9:16";
+
+  const demoScene = StoryboardSceneSchema.parse({
+    orderIndex: input.orderIndex,
+    sceneSummaryTr: customNote
+      ? `Yeni Öneri (${pick.label}): ${customNote}`
+      : `Alternatif Sahne Önerisi (${pick.label}): Hikayenin bu anında gerilimi artıran farklı bir görsel kompozisyon.`,
+    narrationText: input.currentScene.narrationText,
+    emphasisWords: input.currentScene.narrationText.split(/\s+/).filter((w) => w.length > 4).slice(0, 2),
+    targetDurationSec: 4,
+    shotType: pick.shotType,
+    cameraMovement: pick.cameraMovement,
+    imagePrompt: `Vertical 9:16 ${pick.shotType}, ${customNote || "dramatic alternative visual angle for the story moment"}, ${artDir}`,
+    videoMotionPrompt: `${pick.cameraMovement}, natural cinematic motion, rich atmospheric depth`,
+    ambientSfxPrompt: "dramatic atmospheric ambience, subtle environmental texture, ambient sound effects only, strictly no speech, no dialogue, no music",
+    characterNames: input.characters.map((c) => c.name),
+    recommendedVideoModel: input.defaultVideoModel,
+    recommendedSourceType: "ai_video",
+    transitionIn: "crossfade",
+    stockSearchQuery: "cinematic dramatic moody scene",
+  });
+
+  return { scene: demoScene, demoMode: true, costUsd: 0 };
 }
 
 export async function generateStoryboard(

@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   CheckCircle2,
   Clapperboard,
   DollarSign,
@@ -14,12 +16,15 @@ import {
   Image as ImageIcon,
   Loader2,
   Mic,
+  Plus,
   RefreshCw,
   Search,
   Send,
   Sparkles,
+  Trash2,
   Upload,
   Video,
+  Wand2,
 } from "lucide-react";
 import type {
   CaptionStylePreset,
@@ -73,8 +78,9 @@ export default function ProjectStudioPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Durak 1 revize
+  // Durak 1 revize & sahne bazlı değişiklik notu
   const [revisionNotes, setRevisionNotes] = useState("");
+  const [sceneNotes, setSceneNotes] = useState<Record<string, string>>({});
 
   // Pexels stok arama durumu (sahne bazlı)
   const [stockSceneId, setStockSceneId] = useState<string | null>(null);
@@ -221,6 +227,45 @@ export default function ProjectStudioPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
+    });
+  };
+
+  const handleAddScene = async (afterOrderIndex?: number) => {
+    await runAction("Yeni sahne ekleniyor...", async () => {
+      const res = await fetch(`/api/projects/${projectId}/scenes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ afterOrderIndex }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error);
+      setNotice("Yeni sahne eklendi. Metnini düzenleyebilir veya AI ile doldurabilirsiniz.");
+    });
+  };
+
+  const handleDeleteScene = async (sceneId: string) => {
+    await runAction("Sahne siliniyor...", async () => {
+      const res = await fetch(`/api/projects/${projectId}/scenes/${sceneId}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error);
+      setNotice("Sahne kaldırıldı ve sıralama güncellendi.");
+    });
+  };
+
+  const handleAiProposeScene = async (sceneId: string, orderIndex: number) => {
+    const instruction = sceneNotes[sceneId] || "";
+    await runAction(`Sahne ${orderIndex + 1} için yeni AI önerisi hazırlanıyor...`, async () => {
+      const res = await fetch(`/api/projects/${projectId}/scenes/${sceneId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "ai_propose_scene", instruction }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error);
+      setSceneNotes((prev) => ({ ...prev, [sceneId]: "" }));
+      setNotice(`Sahne ${orderIndex + 1} yeni öneriyle güncellendi.`);
     });
   };
 
@@ -413,17 +458,79 @@ export default function ProjectStudioPage() {
 
           {/* Sahne Storyboard Listesi */}
           <div className="space-y-3">
-            <h2 className="text-sm font-bold text-white">Sahneler ({scenes.length})</h2>
-            {scenes.map((sc) => (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-white">
+                  Önerilen Sahneler ({scenes.length})
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Beğenmediğiniz sahneyi doğrudan düzenleyin, AI&apos;dan tek sahnelik alternatif
+                  isteyin, yerini değiştirin, silin veya araya yeni sahne ekleyin.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={Boolean(busyLabel)}
+                onClick={() => handleAddScene()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3.5 py-2 text-xs font-bold text-amber-300 transition hover:bg-amber-400/20"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Yeni Sahne Ekle
+              </button>
+            </div>
+
+            {scenes.map((sc, idx) => (
               <div
-                key={sc.id}
+                key={`${sc.id}-${sc.updatedAt}`}
                 className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-xs font-bold text-amber-300">
-                    Sahne {sc.orderIndex + 1} · ~{sc.targetDurationSec} sn
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-xs font-bold text-amber-300">
+                      Sahne {sc.orderIndex + 1}
+                    </span>
+                    <span className="hidden rounded-md bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300 sm:inline">
+                      {sc.shotType} · {sc.cameraMovement}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0 || Boolean(busyLabel)}
+                        onClick={() =>
+                          patchScene(sc.id, { action: "reorder", direction: "up" }, "Sıra güncelleniyor...")
+                        }
+                        title="Yukarı Taşı"
+                        className="rounded-md border border-slate-800 bg-slate-950 p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === scenes.length - 1 || Boolean(busyLabel)}
+                        onClick={() =>
+                          patchScene(sc.id, { action: "reorder", direction: "down" }, "Sıra güncelleniyor...")
+                        }
+                        title="Aşağı Taşı"
+                        className="rounded-md border border-slate-800 bg-slate-950 p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={Math.round(sc.targetDurationSec)}
+                      onChange={(e) =>
+                        patchScene(sc.id, { targetDurationSec: Number(e.target.value) })
+                      }
+                      className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
+                    >
+                      <option value={3}>3 sn</option>
+                      <option value={4}>4 sn</option>
+                      <option value={5}>5 sn</option>
+                      <option value={6}>6 sn</option>
+                    </select>
                     <select
                       value={sc.sourceType}
                       onChange={(e) =>
@@ -447,12 +554,49 @@ export default function ProjectStudioPage() {
                       <option value="veo_3_1">Veo 3.1 + SFX ($0.75)</option>
                       <option value="seedance_2_5">Seedance 2.5 ($0.28)</option>
                     </select>
+                    <button
+                      type="button"
+                      disabled={Boolean(busyLabel)}
+                      onClick={() => handleAddScene(sc.orderIndex)}
+                      title="Bu sahnenin altına yeni sahne ekle"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] font-medium text-slate-300 hover:border-amber-400/50 hover:text-amber-300"
+                    >
+                      <Plus className="h-3 w-3" /> Araya Ekle
+                    </button>
+                    <button
+                      type="button"
+                      disabled={scenes.length <= 1 || Boolean(busyLabel)}
+                      onClick={() => handleDeleteScene(sc.id)}
+                      title="Sahneyi Sil"
+                      className="rounded-lg border border-slate-800 bg-slate-950 p-1.5 text-slate-500 hover:border-rose-500/40 hover:text-rose-400 disabled:opacity-30"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
 
+                {/* Türkçe Sahne Önerisi */}
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-cyan-300">
+                    Önerilen Sahne Planı (Türkçe)
+                  </label>
+                  <textarea
+                    rows={2}
+                    defaultValue={sc.sceneSummaryTr}
+                    placeholder="Bu sahnede ekranda ne görüneceğini Türkçe yazabilir veya aşağıdan AI'a yeniletebilirsiniz..."
+                    onBlur={(e) => {
+                      if (e.target.value !== sc.sceneSummaryTr) {
+                        patchScene(sc.id, { sceneSummaryTr: e.target.value });
+                      }
+                    }}
+                    className="w-full rounded-lg border border-cyan-500/20 bg-slate-950/90 px-3 py-2 text-xs text-slate-100"
+                  />
+                </div>
+
+                {/* Türkçe Anlatıcı Metni */}
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold text-slate-400">
-                    Türkçe Anlatıcı Metni
+                    Türkçe Anlatıcı Metni (Seslendirilecek)
                   </label>
                   <textarea
                     rows={2}
@@ -466,40 +610,78 @@ export default function ProjectStudioPage() {
                   />
                 </div>
 
-                <div className="grid gap-3 md:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-400">
-                      Keyframe Görsel Promptu (EN)
-                    </label>
-                    <textarea
-                      rows={2}
-                      defaultValue={sc.imagePrompt}
-                      onBlur={(e) => {
-                        if (e.target.value !== sc.imagePrompt) {
-                          patchScene(sc.id, { imagePrompt: e.target.value });
-                        }
-                      }}
-                      className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-300"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-400">
-                      AI Video Hareket & Ortam SFX Promptu (EN)
-                    </label>
-                    <textarea
-                      rows={2}
-                      defaultValue={sc.videoMotionPrompt}
-                      onBlur={(e) => {
-                        if (e.target.value !== sc.videoMotionPrompt) {
-                          patchScene(sc.id, { videoMotionPrompt: e.target.value });
-                        }
-                      }}
-                      className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-300"
-                    />
-                  </div>
+                {/* Tek Sahneyi Beğenmedim -> AI ile Alternatif Öner */}
+                <div className="flex flex-col gap-2 rounded-xl border border-slate-800/90 bg-slate-950/60 p-2.5 sm:flex-row sm:items-center">
+                  <input
+                    type="text"
+                    value={sceneNotes[sc.id] ?? ""}
+                    onChange={(e) =>
+                      setSceneNotes((prev) => ({ ...prev, [sc.id]: e.target.value }))
+                    }
+                    placeholder="Beğenmedin mi? Nasıl olsun yaz (örn: yağmurlu sokak yerine eski kütüphane olsun) — boş bırakırsan AI yeni alternatif önerir"
+                    className="flex-1 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-white placeholder:text-slate-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={Boolean(busyLabel)}
+                    onClick={() => handleAiProposeScene(sc.id, sc.orderIndex)}
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-300 ring-1 ring-cyan-500/30 transition hover:bg-cyan-500/25 disabled:opacity-50"
+                  >
+                    <Wand2 className="h-3.5 w-3.5" />
+                    Bu Sahneyi Değiştir (AI Öner)
+                  </button>
                 </div>
+
+                {/* Gelişmiş İngilizce AI Promptları (Katlanabilir) */}
+                <details className="rounded-xl border border-slate-800/70 bg-slate-950/40 px-3 py-2">
+                  <summary className="cursor-pointer text-[11px] font-semibold text-slate-400 hover:text-slate-200">
+                    Gelişmiş İngilizce AI Görsel / Video / SFX Promptlarını Göster & Düzenle
+                  </summary>
+                  <div className="mt-2.5 grid gap-3 md:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-400">
+                        Keyframe Görsel Promptu (EN)
+                      </label>
+                      <textarea
+                        rows={2}
+                        defaultValue={sc.imagePrompt}
+                        onBlur={(e) => {
+                          if (e.target.value !== sc.imagePrompt) {
+                            patchScene(sc.id, { imagePrompt: e.target.value });
+                          }
+                        }}
+                        className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-300"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-400">
+                        AI Video Hareket Promptu (EN)
+                      </label>
+                      <textarea
+                        rows={2}
+                        defaultValue={sc.videoMotionPrompt}
+                        onBlur={(e) => {
+                          if (e.target.value !== sc.videoMotionPrompt) {
+                            patchScene(sc.id, { videoMotionPrompt: e.target.value });
+                          }
+                        }}
+                        className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-300"
+                      />
+                    </div>
+                  </div>
+                </details>
               </div>
             ))}
+
+            <button
+              type="button"
+              disabled={Boolean(busyLabel)}
+              onClick={() => handleAddScene()}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-700 bg-slate-900/30 py-3 text-xs font-semibold text-slate-300 transition hover:border-amber-400/50 hover:text-amber-300"
+            >
+              <Plus className="h-4 w-4" />
+              Sona Yeni Sahne Ekle
+            </button>
           </div>
 
           {/* Durak 1 Revize & Onay Çubuğu */}

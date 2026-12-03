@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS scenes (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   order_index INTEGER NOT NULL,
+  scene_summary_tr TEXT NOT NULL DEFAULT '',
   narration_text TEXT NOT NULL,
   emphasis_words_json TEXT NOT NULL DEFAULT '[]',
   target_duration_sec REAL NOT NULL DEFAULT 4.0,

@@ -53,6 +53,7 @@ export interface SceneRecord {
   id: string;
   projectId: string;
   orderIndex: number;
+  sceneSummaryTr: string;
   narrationText: string;
   emphasisWords: string[];
   targetDurationSec: number;
@@ -176,6 +177,7 @@ function mapSceneRow(r: Record<string, unknown>): SceneRecord {
     id: String(r.id),
     projectId: String(r.project_id),
     orderIndex: Number(r.order_index),
+    sceneSummaryTr: String(r.scene_summary_tr ?? ""),
     narrationText: String(r.narration_text),
     emphasisWords: parseJson(r.emphasis_words_json, []),
     targetDurationSec: Number(r.target_duration_sec),
@@ -417,11 +419,11 @@ export function saveStoryboardToProject(projectId: string, storyboard: Storyboar
 
   const insertScene = db.prepare(`
     INSERT INTO scenes (
-      id, project_id, order_index, narration_text, emphasis_words_json,
+      id, project_id, order_index, scene_summary_tr, narration_text, emphasis_words_json,
       target_duration_sec, shot_type, camera_movement, image_prompt,
       video_motion_prompt, ambient_sfx_prompt, character_names_json,
       source_type, video_model, transition_in, stock_search_query, status, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'script_ready', ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'script_ready', ?)
   `);
 
   for (const sc of storyboard.scenes) {
@@ -429,6 +431,7 @@ export function saveStoryboardToProject(projectId: string, storyboard: Storyboar
       newId("sc"),
       projectId,
       sc.orderIndex,
+      sc.sceneSummaryTr ?? "",
       sc.narrationText,
       JSON.stringify(sc.emphasisWords ?? []),
       sc.targetDurationSec,
@@ -475,17 +478,22 @@ export function updateCharacterRef(
 export function updateSceneFields(
   sceneId: string,
   fields: Partial<{
+    sceneSummaryTr: string;
     narrationText: string;
     emphasisWords: string[];
     targetDurationSec: number;
     actualStartSec: number | null;
     actualEndSec: number | null;
+    shotType: string;
+    cameraMovement: string;
     imagePrompt: string;
     videoMotionPrompt: string;
     ambientSfxPrompt: string;
+    characterNames: string[];
     sourceType: VisualSourceType;
     videoModel: VideoModelId;
     transitionIn: TransitionType;
+    stockSearchQuery: string | null;
     keyframePath: string | null;
     keyframeUrl: string | null;
     videoPath: string | null;
@@ -506,17 +514,22 @@ export function updateSceneFields(
     values.push(val);
   };
 
+  if (fields.sceneSummaryTr !== undefined) push("scene_summary_tr", fields.sceneSummaryTr);
   if (fields.narrationText !== undefined) push("narration_text", fields.narrationText);
   if (fields.emphasisWords !== undefined) push("emphasis_words_json", JSON.stringify(fields.emphasisWords));
   if (fields.targetDurationSec !== undefined) push("target_duration_sec", fields.targetDurationSec);
   if (fields.actualStartSec !== undefined) push("actual_start_sec", fields.actualStartSec);
   if (fields.actualEndSec !== undefined) push("actual_end_sec", fields.actualEndSec);
+  if (fields.shotType !== undefined) push("shot_type", fields.shotType);
+  if (fields.cameraMovement !== undefined) push("camera_movement", fields.cameraMovement);
   if (fields.imagePrompt !== undefined) push("image_prompt", fields.imagePrompt);
   if (fields.videoMotionPrompt !== undefined) push("video_motion_prompt", fields.videoMotionPrompt);
   if (fields.ambientSfxPrompt !== undefined) push("ambient_sfx_prompt", fields.ambientSfxPrompt);
+  if (fields.characterNames !== undefined) push("character_names_json", JSON.stringify(fields.characterNames));
   if (fields.sourceType !== undefined) push("source_type", fields.sourceType);
   if (fields.videoModel !== undefined) push("video_model", fields.videoModel);
   if (fields.transitionIn !== undefined) push("transition_in", fields.transitionIn);
+  if (fields.stockSearchQuery !== undefined) push("stock_search_query", fields.stockSearchQuery);
   if (fields.keyframePath !== undefined) push("keyframe_path", fields.keyframePath);
   if (fields.keyframeUrl !== undefined) push("keyframe_url", fields.keyframeUrl);
   if (fields.videoPath !== undefined) push("video_path", fields.videoPath);
@@ -534,6 +547,108 @@ export function updateSceneFields(
   db.prepare(`UPDATE scenes SET ${sets.join(", ")} WHERE id = ?`).run(...values);
   const row = db.prepare("SELECT * FROM scenes WHERE id = ?").get(sceneId) as Record<string, unknown>;
   return mapSceneRow(row);
+}
+
+function reindexProjectScenes(projectId: string): void {
+  const db = getDb();
+  const rows = db
+    .prepare("SELECT id FROM scenes WHERE project_id = ? ORDER BY order_index ASC, updated_at ASC")
+    .all(projectId) as Array<{ id: string }>;
+  const upd = db.prepare("UPDATE scenes SET order_index = ? WHERE id = ?");
+  rows.forEach((r, idx) => {
+    upd.run(idx, r.id);
+  });
+}
+
+export function addSceneToProject(
+  projectId: string,
+  input?: Partial<{
+    afterOrderIndex: number;
+    sceneSummaryTr: string;
+    narrationText: string;
+    imagePrompt: string;
+    videoMotionPrompt: string;
+    ambientSfxPrompt: string;
+    targetDurationSec: number;
+    videoModel: VideoModelId;
+    sourceType: VisualSourceType;
+  }>
+): SceneRecord {
+  const db = getDb();
+  const project = getProjectById(projectId);
+  if (!project) throw new Error("Proje bulunamadı.");
+
+  const existing = db
+    .prepare("SELECT id, order_index FROM scenes WHERE project_id = ? ORDER BY order_index ASC")
+    .all(projectId) as Array<{ id: string; order_index: number }>;
+
+  const insertIndex =
+    input?.afterOrderIndex !== undefined
+      ? Math.min(existing.length, Math.max(0, input.afterOrderIndex + 1))
+      : existing.length;
+
+  // Shift subsequent scenes down
+  db.prepare(
+    "UPDATE scenes SET order_index = order_index + 1 WHERE project_id = ? AND order_index >= ?"
+  ).run(projectId, insertIndex);
+
+  const id = newId("sc");
+  const now = new Date().toISOString();
+  const styleDesc = project.styleBible?.artDirection || "cinematic dark realism, vertical 9:16";
+
+  db.prepare(`
+    INSERT INTO scenes (
+      id, project_id, order_index, scene_summary_tr, narration_text, emphasis_words_json,
+      target_duration_sec, shot_type, camera_movement, image_prompt,
+      video_motion_prompt, ambient_sfx_prompt, character_names_json,
+      source_type, video_model, transition_in, stock_search_query, status, updated_at
+    ) VALUES (?, ?, ?, ?, ?, '[]', ?, 'medium shot', 'slow cinematic push-in', ?, ?, ?, '[]', ?, ?, 'cut', NULL, 'script_ready', ?)
+  `).run(
+    id,
+    projectId,
+    insertIndex,
+    input?.sceneSummaryTr ?? "Yeni sahne — burayı düzenleyebilir veya AI ile alternatif önerebilirsiniz.",
+    input?.narrationText ?? "Yeni sahne anlatıcı metnini buraya yazın.",
+    input?.targetDurationSec ?? 4,
+    input?.imagePrompt ?? `Vertical 9:16 cinematic scene continuing the story, ${styleDesc}`,
+    input?.videoMotionPrompt ?? "Smooth slow cinematic camera movement, realistic subtle motion",
+    input?.ambientSfxPrompt ?? "subtle atmospheric ambience, ambient sound effects only, strictly no speech, no dialogue, no music",
+    input?.sourceType ?? "ai_video",
+    input?.videoModel ?? project.defaultVideoModel,
+    now
+  );
+
+  reindexProjectScenes(projectId);
+  const row = db.prepare("SELECT * FROM scenes WHERE id = ?").get(id) as Record<string, unknown>;
+  return mapSceneRow(row);
+}
+
+export function deleteSceneFromProject(projectId: string, sceneId: string): void {
+  const db = getDb();
+  db.prepare("DELETE FROM scenes WHERE id = ? AND project_id = ?").run(sceneId, projectId);
+  reindexProjectScenes(projectId);
+}
+
+export function reorderScene(
+  projectId: string,
+  sceneId: string,
+  direction: "up" | "down"
+): void {
+  const db = getDb();
+  const rows = db
+    .prepare("SELECT id, order_index FROM scenes WHERE project_id = ? ORDER BY order_index ASC")
+    .all(projectId) as Array<{ id: string; order_index: number }>;
+  const idx = rows.findIndex((r) => r.id === sceneId);
+  if (idx === -1) return;
+  const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+  if (swapIdx < 0 || swapIdx >= rows.length) return;
+
+  const current = rows[idx];
+  const target = rows[swapIdx];
+  const upd = db.prepare("UPDATE scenes SET order_index = ? WHERE id = ?");
+  upd.run(target.order_index, current.id);
+  upd.run(current.order_index, target.id);
+  reindexProjectScenes(projectId);
 }
 
 export function findCachedAsset(promptHash: string): {
