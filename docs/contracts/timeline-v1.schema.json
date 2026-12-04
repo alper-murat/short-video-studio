@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://short-video-studio.local/schemas/timeline-v1.schema.json",
+  "title": "TimelineSpec v1.0 (Draft — Frozen at end of CARD-09)",
+  "description": "Kanonik 9:16 kısa video zaman çizelgesi sözleşmesi. Geçişler (transitionIn) toplam süreyi asla kısaltmaz (TransitionSeries süre kısaltması yasak). Çapraz-alan kuralları (startSec < endSec, kesintisiz bitişik segmentler, meta.durationSec === son segment endSec, monoton artan kelimeler) Zod .superRefine() ve Pydantic model_validator ile zorunlu doğrulanır.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "projectId", "meta", "tracks"],
+  "$defs": {
+    "localMediaUrl": {
+      "type": "string",
+      "pattern": "^/api/media\\?file=(projects|assets|library)%2F.+"
+    }
+  },
+  "properties": {
+    "version": { "const": "1.0" },
+    "projectId": { "type": "string", "minLength": 1 },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "aspectRatio", "width", "height", "fps", "durationSec", "language", "isAiGenerated"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "aspectRatio": { "const": "9:16" },
+        "width": { "type": "integer", "const": 1080 },
+        "height": { "type": "integer", "const": 1920 },
+        "fps": { "type": "integer", "enum": [30, 60] },
+        "durationSec": { "type": "number", "exclusiveMinimum": 0 },
+        "language": { "type": "string", "minLength": 2 },
+        "isAiGenerated": { "type": "boolean" }
+      }
+    },
+    "tracks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["visuals", "narration", "sfx", "music", "captions"],
+      "properties": {
+        "visuals": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sceneId",
+              "orderIndex",
+              "sourceType",
+              "src",
+              "startSec",
+              "endSec",
+              "transitionIn",
+              "hasNativeSfx",
+              "sfxGainDb",
+              "cameraMotion",
+              "trimStartSec",
+              "playbackRate",
+              "freezeTailSec",
+              "fitPolicy"
+            ],
+            "properties": {
+              "sceneId": { "type": "string", "minLength": 1 },
+              "orderIndex": { "type": "integer", "minimum": 0 },
+              "sourceType": { "enum": ["ai_video", "stock_video", "user_clip", "image_motion"] },
+              "src": { "$ref": "#/$defs/localMediaUrl" },
+              "fallbackImageSrc": { "$ref": "#/$defs/localMediaUrl" },
+              "startSec": { "type": "number", "minimum": 0 },
+              "endSec": { "type": "number", "exclusiveMinimum": 0 },
+              "transitionIn": {
+                "enum": ["cut", "crossfade", "zoom_in", "whip_pan"],
+                "description": "Kesim noktasında bindirme/efekt olarak uygulanır; toplam video süresini asla değiştirmez."
+              },
+              "hasNativeSfx": { "type": "boolean" },
+              "sfxGainDb": { "type": "number", "minimum": -40, "maximum": 0 },
+              "cameraMotion": { "enum": ["none", "ken_burns_in", "ken_burns_out", "pan_left", "pan_right"] },
+              "trimStartSec": { "type": "number", "minimum": 0 },
+              "playbackRate": { "type": "number", "minimum": 0.8, "maximum": 1.0 },
+              "freezeTailSec": { "type": "number", "minimum": 0, "maximum": 0.5 },
+              "fitPolicy": { "enum": ["trim", "slow_then_freeze"] }
+            }
+          }
+        },
+        "narration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["src", "words"],
+          "properties": {
+            "src": {
+              "oneOf": [
+                { "const": "" },
+                { "$ref": "#/$defs/localMediaUrl" }
+              ]
+            },
+            "words": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["text", "startSec", "endSec", "emphasis"],
+                "properties": {
+                  "text": { "type": "string", "minLength": 1 },
+                  "startSec": { "type": "number", "minimum": 0 },
+                  "endSec": { "type": "number", "minimum": 0 },
+                  "emphasis": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "sfx": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "src", "startSec", "gainDb"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "src": { "$ref": "#/$defs/localMediaUrl" },
+              "startSec": { "type": "number", "minimum": 0 },
+              "gainDb": { "type": "number", "minimum": -40, "maximum": 0 },
+              "label": { "type": "string" }
+            }
+          }
+        },
+        "music": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["src", "baseGainDb", "duckingEnabled"],
+          "properties": {
+            "src": { "$ref": "#/$defs/localMediaUrl" },
+            "title": { "type": "string" },
+            "baseGainDb": { "type": "number", "minimum": -40, "maximum": 0 },
+            "duckingEnabled": { "type": "boolean" }
+          }
+        },
+        "captions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "stylePreset", "maxWordsPerLine", "safeZone"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "stylePreset": {
+              "enum": ["hormozi_tr_gold", "cinematic_tr_white", "neon_tr_cyan", "minimal_tr_clean"]
+            },
+            "maxWordsPerLine": { "type": "integer", "minimum": 1, "maximum": 6 },
+            "safeZone": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["topPct", "bottomPct", "leftPct", "rightPct"],
+              "properties": {
+                "topPct": { "type": "number", "minimum": 14, "maximum": 40 },
+                "bottomPct": { "type": "number", "minimum": 38, "maximum": 48 },
+                "leftPct": { "type": "number", "minimum": 6, "maximum": 25 },
+                "rightPct": { "type": "number", "minimum": 14, "maximum": 25 }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
