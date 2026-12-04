@@ -1,0 +1,89 @@
+{
+  "version": "1.0",
+  "projectId": "proj_fixture_01",
+  "meta": {
+    "title": "İstanbul'un Kayıp Saat Ustası",
+    "aspectRatio": "9:16",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "durationSec": 9.2,
+    "language": "tr",
+    "isAiGenerated": true
+  },
+  "tracks": {
+    "visuals": [
+      {
+        "sceneId": "sc_01",
+        "orderIndex": 0,
+        "sourceType": "ai_video",
+        "src": "/api/media?file=assets%2Fscene_video%2F9b74c9897bac770ffc029102a200c5de.mp4",
+        "fallbackImageSrc": "/api/media?file=assets%2Fkeyframe%2F1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d.png",
+        "startSec": 0.0,
+        "endSec": 4.4,
+        "transitionIn": "cut",
+        "hasNativeSfx": true,
+        "sfxGainDb": -18,
+        "cameraMotion": "none",
+        "trimStartSec": 0.0,
+        "playbackRate": 1.0,
+        "freezeTailSec": 0.0,
+        "fitPolicy": "trim"
+      },
+      {
+        "sceneId": "sc_02",
+        "orderIndex": 1,
+        "sourceType": "ai_video",
+        "src": "/api/media?file=assets%2Fscene_video%2F4c8d1f2e3a4b5c6d7e8f9a0b1c2d3e4f.mp4",
+        "fallbackImageSrc": "/api/media?file=assets%2Fkeyframe%2F7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b.png",
+        "startSec": 4.4,
+        "endSec": 9.2,
+        "transitionIn": "crossfade",
+        "hasNativeSfx": true,
+        "sfxGainDb": -18,
+        "cameraMotion": "none",
+        "trimStartSec": 0.0,
+        "playbackRate": 0.92,
+        "freezeTailSec": 0.25,
+        "fitPolicy": "slow_then_freeze"
+      }
+    ],
+    "narration": {
+      "src": "/api/media?file=assets%2Fnarration%2F3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c.wav",
+      "words": [
+        { "text": "İstanbul'da", "startSec": 0.08, "endSec": 0.72, "emphasis": true },
+        { "text": "kimsenin", "startSec": 0.78, "endSec": 1.32, "emphasis": false },
+        { "text": "fark", "startSec": 1.38, "endSec": 1.72, "emphasis": false },
+        { "text": "etmediği", "startSec": 1.78, "endSec": 2.42, "emphasis": false },
+        { "text": "o", "startSec": 2.48, "endSec": 2.64, "emphasis": false },
+        { "text": "tek", "startSec": 2.70, "endSec": 3.04, "emphasis": true },
+        { "text": "ayrıntı,", "startSec": 3.10, "endSec": 4.18, "emphasis": true },
+        { "text": "eski", "startSec": 4.45, "endSec": 4.88, "emphasis": false },
+        { "text": "saat", "startSec": 4.94, "endSec": 5.36, "emphasis": false },
+        { "text": "ustasının", "startSec": 5.42, "endSec": 6.18, "emphasis": false },
+        { "text": "bütün", "startSec": 6.24, "endSec": 6.68, "emphasis": false },
+        { "text": "hayatında", "startSec": 6.74, "endSec": 7.46, "emphasis": false },
+        { "text": "zamanı", "startSec": 7.52, "endSec": 8.12, "emphasis": true },
+        { "text": "durdurdu.", "startSec": 8.18, "endSec": 8.95, "emphasis": true }
+      ]
+    },
+    "sfx": [],
+    "music": {
+      "src": "/api/media?file=library%2Fmusic%2Fdark_cinematic_01.mp3",
+      "title": "Dark Cinematic 01",
+      "baseGainDb": -22,
+      "duckingEnabled": true
+    },
+    "captions": {
+      "enabled": true,
+      "stylePreset": "hormozi_tr_gold",
+      "maxWordsPerLine": 3,
+      "safeZone": {
+        "topPct": 14,
+        "bottomPct": 38,
+        "leftPct": 6,
+        "rightPct": 14
+      }
+    }
+  }
+}
